@@ -143,8 +143,9 @@
     const head = `M143 ${nutY} L138 100 C 136 80, 128 66, 140 58 C 152 50, 164 58, 170 44 C 174 32, 178 24, 180 22 C 182 24, 186 32, 190 44 C 196 58, 208 50, 220 58 C 232 66, 224 80, 222 100 L217 ${nutY} Z`;
     const inlay = `M149 ${nutY - 8} L145 106 C 143 88, 138 74, 146 68 C 156 62, 166 68, 173 54 C 176 46, 178 40, 180 38 C 182 40, 184 46, 187 54 C 194 68, 204 62, 214 68 C 222 74, 217 88, 215 106 L211 ${nutY - 8}`;
     const rollersY = [152, 222, 292];
-    // [indeks struny, strona, y wałka]
-    const map = [[0, -1, 0], [1, -1, 1], [2, -1, 2], [5, 1, 0], [4, 1, 1], [3, 1, 2]];
+    // [indeks struny, strona, y wałka] – jak w prawdziwej gitarze klasycznej:
+    // skrajne struny (E, e¹) na wałkach najbliżej siodełka, d i g na najwyższych
+    const map = [[2, -1, 0], [1, -1, 1], [0, -1, 2], [3, 1, 0], [4, 1, 1], [5, 1, 2]];
     const nutX = [150.5, 162.1, 173.7, 186.3, 197.9, 209.5].map(X);
     const widths = [2.6, 2.2, 1.9, 1.9, 1.6, 1.3];
     const kinds = ['silver', 'silver', 'silver', 'nylon', 'nylon', 'nylon'];

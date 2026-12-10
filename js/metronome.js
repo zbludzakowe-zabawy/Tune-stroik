@@ -65,6 +65,11 @@
     const f = (Math.log(bpm) - Math.log(M.MIN_BPM)) / (Math.log(M.MAX_BPM) - Math.log(M.MIN_BPM));
     return 92 + f * 158;
   };
+  // odwrotnie: położenie ciężarka → tempo (do przeciągania suwaka na wahadle)
+  const bpmAtY = (y) => {
+    const f = Math.min(1, Math.max(0, (y - 92) / 158));
+    return Math.round(Math.exp(Math.log(M.MIN_BPM) + f * (Math.log(M.MAX_BPM) - Math.log(M.MIN_BPM))));
+  };
   const scaleMarks = [20, 30, 40, 60, 80, 100, 120, 160, 200, 300];
   const stage = $('metro-stage');
   stage.insertAdjacentHTML('beforeend', `
@@ -90,11 +95,15 @@
       <g class="m-pendulum" id="m-pendulum">
         <line class="m-rod" x1="150" y1="${PIVOT.y}" x2="150" y2="22"/>
         <path class="m-weight" id="m-weight" d=""/>
+        <rect class="m-weight-hit" id="m-weight-hit" x="112" width="76" height="56" rx="10"
+          role="slider" tabindex="0" aria-label="Ciężarek metronomu – przesuń, aby zmienić tempo"
+          aria-valuemin="${M.MIN_BPM}" aria-valuemax="${M.MAX_BPM}"/>
       </g>
       <circle class="m-pivot" cx="${PIVOT.x}" cy="${PIVOT.y}" r="9"/>
     </svg>`);
   const pendulum = $('m-pendulum');
   const weight = $('m-weight');
+  const weightHit = $('m-weight-hit');
   // liczba BPM: prawy dolny róg przy lewej krawędzi obudowy, na wysokości „20” na skali
   const svgEl = stage.querySelector('.metro-svg');
   const bpmBig = $('bpm-big');
@@ -206,6 +215,39 @@
   }
   bpmRange.addEventListener('input', () => setBpm(+bpmRange.value));
 
+  // przeciąganie ciężarka na wahadle – jak w prawdziwym metronomie:
+  // w górę = wolniej, w dół = szybciej. Działa też, gdy wahadło się kołysze
+  // (punkt dotyku przeliczamy do układu obróconego wahadła).
+  let grab = null; // przesunięcie palca względem górnej krawędzi ciężarka
+  const localY = (e) => {
+    const ctm = pendulum.getScreenCTM();
+    return ctm ? new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse()).y : null;
+  };
+  weightHit.addEventListener('pointerdown', (e) => {
+    const y = localY(e);
+    if (y == null) return;
+    e.preventDefault();
+    grab = y - weightY(st.bpm);
+    weightHit.setPointerCapture(e.pointerId);
+    svgEl.classList.add('dragging');
+  });
+  weightHit.addEventListener('pointermove', (e) => {
+    if (grab == null) return;
+    const y = localY(e);
+    if (y == null) return;
+    const bpm = bpmAtY(y - grab);
+    if (bpm !== st.bpm) setBpm(bpm);
+  });
+  const endDrag = () => { grab = null; svgEl.classList.remove('dragging'); };
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => weightHit.addEventListener(ev, endDrag));
+  weightHit.addEventListener('keydown', (e) => {
+    // ↓ = ciężarek w dół = szybciej (jak na rysunku)
+    const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (d == null) return;
+    e.preventDefault();
+    setBpm(st.bpm + d);
+  });
+
   // wpisywanie tempa z klawiatury: duża liczba BPM to pole tekstowe
   const bpmInput = $('bpm-input');
   bpmInput.addEventListener('focus', () => bpmInput.select());
@@ -260,6 +302,9 @@
     }
     const y = weightY(st.bpm);
     weight.setAttribute('d', `M133 ${y} L167 ${y} L172 ${y + 28} L128 ${y + 28} Z`);
+    weightHit.setAttribute('y', y - 14);
+    weightHit.setAttribute('aria-valuenow', st.bpm);
+    weightHit.setAttribute('aria-valuetext', `${st.bpm} BPM`);
   }
   const plural = (n) => (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'kliknięcia' : 'kliknięć') + ' na uderzenie';
 

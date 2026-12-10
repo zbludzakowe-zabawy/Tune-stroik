@@ -218,16 +218,27 @@
   // przeciąganie ciężarka na wahadle – jak w prawdziwym metronomie:
   // w górę = wolniej, w dół = szybciej. Działa też, gdy wahadło się kołysze
   // (punkt dotyku przeliczamy do układu obróconego wahadła).
-  let grab = null; // przesunięcie palca względem górnej krawędzi ciężarka
+  let grab = null;   // przesunięcie palca względem górnej krawędzi ciężarka
+  let dragY = null;  // położenie ciężarka w trakcie przeciągania – płynne, nie co 1 BPM
+  let raf = 0;
   const localY = (e) => {
     const ctm = pendulum.getScreenCTM();
     return ctm ? new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse()).y : null;
+  };
+  // jedno odświeżenie na klatkę ekranu, choćby palec wysyłał więcej zdarzeń
+  const dragFrame = () => {
+    raf = 0;
+    if (dragY == null) return;
+    st.bpm = M.clampBpm(bpmAtY(dragY));
+    st.picked = null;
+    render();
   };
   weightHit.addEventListener('pointerdown', (e) => {
     const y = localY(e);
     if (y == null) return;
     e.preventDefault();
     grab = y - weightY(st.bpm);
+    dragY = weightY(st.bpm);
     weightHit.setPointerCapture(e.pointerId);
     svgEl.classList.add('dragging');
   });
@@ -235,11 +246,19 @@
     if (grab == null) return;
     const y = localY(e);
     if (y == null) return;
-    const bpm = bpmAtY(y - grab);
-    if (bpm !== st.bpm) setBpm(bpm);
+    dragY = Math.min(weightY(M.MAX_BPM), Math.max(weightY(M.MIN_BPM), y - grab));
+    if (!raf) raf = requestAnimationFrame(dragFrame);
   });
-  const endDrag = () => { grab = null; svgEl.classList.remove('dragging'); };
+  const endDrag = () => {
+    if (grab == null) return;
+    grab = null; dragY = null;
+    cancelAnimationFrame(raf); raf = 0;
+    svgEl.classList.remove('dragging');
+    save(); render(); // ciężarek dosuwa się łagodnie dokładnie do wybranego tempa
+  };
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => weightHit.addEventListener(ev, endDrag));
+  // iPhone: bez tego przeglądarka potrafi przejąć gest jako przewijanie / powiększanie
+  weightHit.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
   weightHit.addEventListener('keydown', (e) => {
     // ↓ = ciężarek w dół = szybciej (jak na rysunku)
     const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
@@ -300,7 +319,7 @@
       dots.dataset.acc = st.accent;
       dots.innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i === 0 && st.accent ? 'acc' : ''}"></i>`).join('');
     }
-    const y = weightY(st.bpm);
+    const y = dragY ?? weightY(st.bpm);
     weight.setAttribute('d', `M133 ${y} L167 ${y} L172 ${y + 28} L128 ${y + 28} Z`);
     weightHit.setAttribute('y', y - 14);
     weightHit.setAttribute('aria-valuenow', st.bpm);

@@ -44,11 +44,12 @@
     modeSwitch.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.mode === mode)));
     if (mode === 'metro') {
       requestAnimationFrame(placeBpm);
-      // mikrofon stroika nie jest potrzebny – wyłączamy go jego własnym przyciskiem
-      const mic = $('btn-mic');
-      if (mic?.classList.contains('on')) mic.click();
+      // mikrofon stroika nie jest potrzebny na metronomie
+      window.Tuner?.mic?.stop();
     } else {
       stop();
+      // na panelu strojenia mikrofon domyślnie włączony
+      window.Tuner?.mic?.start();
     }
     save();
   }

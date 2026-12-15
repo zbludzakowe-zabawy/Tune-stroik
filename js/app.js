@@ -11,6 +11,9 @@
     (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } })(),
   );
   if (!INSTRUMENTS.some((i) => i.id === state.inst)) state.inst = 'guitar';
+  // nowe uruchomienie aplikacji = wszystkie instrumenty „nienastrojone”
+  // (powrót do otwartej aplikacji nie przeładowuje strony, więc oznaczenia zostają)
+  state.tuned = {};
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* trudno */ } };
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
   window.addEventListener('pagehide', save);
@@ -175,7 +178,10 @@
   let buf = null;
   let wakeLock = null;
 
+  let starting = false;
   async function startMic() {
+    if (starting || listening) return;
+    starting = true;
     try {
       const c = ensureCtx();
       stream = await navigator.mediaDevices.getUserMedia({
@@ -194,7 +200,11 @@
     } catch (e) {
       statusEl.className = 'status warn';
       statusEl.textContent = 'Brak dostępu do mikrofonu – zezwól w ustawieniach przeglądarki.';
+    } finally {
+      starting = false;
     }
+    // przełączono na metronom albo schowano aplikację w trakcie pytania o zgodę
+    if (listening && (!onTunerPanel() || document.visibilityState === 'hidden')) stopMic();
   }
   function stopMic() {
     listening = false;
@@ -209,10 +219,18 @@
     showIdle();
   }
   micBtn.addEventListener('click', () => (listening ? stopMic() : startMic()));
-  // w tle zwalniamy mikrofon (oszczędność baterii, prywatność)
+  const onTunerPanel = () => !document.body.classList.contains('metro');
+  // w tle zwalniamy mikrofon (oszczędność baterii, prywatność); po powrocie na panel strojenia – włączamy
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && listening) stopMic();
+    if (document.visibilityState === 'hidden') { if (listening) stopMic(); }
+    else if (!listening && onTunerPanel()) startMic();
   });
+  // przeglądarki mobilne wstrzymują dźwięk do pierwszego dotknięcia – wtedy go wznawiamy
+  const unlockAudio = () => { if (ctx && ctx.state === 'suspended') ctx.resume(); };
+  document.addEventListener('pointerdown', unlockAudio, { capture: true });
+  document.addEventListener('keydown', unlockAudio, { capture: true });
+  // dla przełącznika Strojenie / Metronom
+  window.Tuner.mic = { start: () => { if (!listening) startMic(); }, stop: () => { if (listening) stopMic(); } };
 
   // ---------- analiza ----------
   let hist = [];
